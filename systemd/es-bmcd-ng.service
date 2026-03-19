@@ -1,0 +1,13 @@
+[Unit]
+Description=es-bmcd-ng BMC daemon for EIC7700X ↔ STM32 MCU communication
+After=dev-ttyS2.device
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/es-bmcd-ng
+WatchdogSec=30
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

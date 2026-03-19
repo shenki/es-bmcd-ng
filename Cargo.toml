@@ -1,0 +1,20 @@
+[package]
+name = "es-bmcd-ng"
+version = "0.1.0"
+edition = "2021"
+description = "BMC daemon for EIC7700X ↔ STM32 MCU communication"
+
+[dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "fs", "process", "io-util", "time"] }
+tokio-serial = "5"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+clap = { version = "4", features = ["derive"] }
+thiserror = "2"
+anyhow = "1"
+async-trait = "0.1"
+hex = "0.4"
+sd-notify = "0.4"
+
+[dev-dependencies]
+tempfile = "3"

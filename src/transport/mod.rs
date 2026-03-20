@@ -1,3 +1,4 @@
+pub mod pty;
 pub mod uart;
 
 use crate::error::TransportError;

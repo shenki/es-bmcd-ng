@@ -257,16 +257,18 @@ def run_qemu_mcu(args):
             bmcd_path,
             "--device", pty_target,
             "--hwmon-path", hwmon_dir,
+            "--pty",
         ]
         bmcd_env = os.environ.copy()
         bmcd_env["RUST_LOG"] = "es_bmcd_ng=debug"
 
         print(f"Starting es-bmcd-ng --device {pty_target} ...")
+        # Note: tracing_subscriber::fmt() writes to stdout by default
         bmcd_proc = subprocess.Popen(
             bmcd_cmd,
             env=bmcd_env,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
         procs.append(("es-bmcd-ng", bmcd_proc))
@@ -292,9 +294,10 @@ def run_qemu_mcu(args):
         has_errors = False
         lines_collected = []
 
-        fd = bmcd_proc.stderr.fileno()
-        flags = fcntl.fcntl(fd, fcntl.F_GETFL)
-        fcntl.fcntl(fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+        # Monitor stdout (tracing output) and stderr (panic/error output)
+        for f in [bmcd_proc.stdout, bmcd_proc.stderr]:
+            fl = fcntl.fcntl(f.fileno(), fcntl.F_GETFL)
+            fcntl.fcntl(f.fileno(), fcntl.F_SETFL, fl | os.O_NONBLOCK)
 
         # Wait long enough for min_frames keepalive cycles
         wait_time = min(args.min_frames * KEEPALIVE_INTERVAL + 5, args.timeout)
@@ -320,43 +323,45 @@ def run_qemu_mcu(args):
 
             # Check if es-bmcd-ng is still alive
             if bmcd_proc.poll() is not None:
-                # Drain remaining stderr
-                try:
-                    remaining = bmcd_proc.stderr.read()
-                    if remaining:
-                        for line in remaining.decode(errors="replace").splitlines():
-                            lines_collected.append(line)
-                except Exception:
-                    pass
+                # Drain remaining output
+                for stream in [bmcd_proc.stdout, bmcd_proc.stderr]:
+                    try:
+                        remaining = stream.read()
+                        if remaining:
+                            for line in remaining.decode(errors="replace").splitlines():
+                                lines_collected.append(line)
+                    except Exception:
+                        pass
                 print(f"FAIL: es-bmcd-ng exited prematurely (rc={bmcd_proc.returncode})",
                       file=sys.stderr)
                 for line in lines_collected:
                     print(f"  {line}", file=sys.stderr)
                 sys.exit(1)
 
-            # Read available stderr
-            try:
-                data = os.read(fd, 8192)
-                if data:
-                    for line in data.decode(errors="replace").splitlines():
-                        lines_collected.append(line)
-                        if args.verbose:
-                            print(f"  [bmcd] {line}")
-                        # Detect startup
-                        if "started" in line.lower():
-                            started = True
-                            print("  es-bmcd-ng started, waiting for frames...")
-                        # Count hwmon reads as evidence of pvt_info/power_info
-                        if "hwmon sensor read" in line:
-                            frame_count += 1
-                            print(f"  [{frame_count}] sensor read (pvt/power frame)")
-                        # Detect errors
-                        if any(w in line.lower() for w in
-                               ["error", "panic", "fatal"]):
-                            has_errors = True
-                            print(f"  ERROR: {line}", file=sys.stderr)
-            except BlockingIOError:
-                pass
+            # Read available output from stdout (tracing) and stderr
+            for stream in [bmcd_proc.stdout, bmcd_proc.stderr]:
+                try:
+                    data = os.read(stream.fileno(), 8192)
+                    if data:
+                        for line in data.decode(errors="replace").splitlines():
+                            lines_collected.append(line)
+                            if args.verbose:
+                                print(f"  [bmcd] {line}")
+                            # Detect startup
+                            if "started" in line.lower():
+                                started = True
+                                print("  es-bmcd-ng started, waiting for frames...")
+                            # Count hwmon reads as evidence of pvt_info/power_info
+                            if "hwmon sensor read" in line:
+                                frame_count += 1
+                                print(f"  [{frame_count}] sensor read (pvt/power frame)")
+                            # Detect errors
+                            if any(w in line.lower() for w in
+                                   ["error", "panic", "fatal"]):
+                                has_errors = True
+                                print(f"  ERROR: {line}", file=sys.stderr)
+                except BlockingIOError:
+                    pass
 
             time.sleep(0.5)
 

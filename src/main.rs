@@ -15,6 +15,7 @@ use es_bmcd_ng::commands::Dispatcher;
 use es_bmcd_ng::hwmon::SysfsHwmonReader;
 use es_bmcd_ng::protocol::frame::{Frame, FRAME_SIZE};
 use es_bmcd_ng::protocol::types::CmdType;
+use es_bmcd_ng::transport::pty::PtyTransport;
 use es_bmcd_ng::transport::uart::UartTransport;
 use es_bmcd_ng::transport::Transport;
 
@@ -32,6 +33,10 @@ struct Cli {
     /// hwmon sysfs base path
     #[arg(long, default_value = "/sys/class/hwmon")]
     hwmon_path: String,
+
+    /// Use raw PTY I/O instead of serial port (for socat-bridged testing)
+    #[arg(long)]
+    pty: bool,
 }
 
 fn build_dispatcher(hwmon_path: &str) -> Dispatcher {
@@ -52,7 +57,11 @@ fn build_dispatcher(hwmon_path: &str) -> Dispatcher {
 }
 
 async fn run(cli: Cli) -> Result<()> {
-    let mut transport = UartTransport::open(&cli.device, cli.baud)?;
+    let mut transport: Box<dyn Transport> = if cli.pty {
+        Box::new(PtyTransport::open(&cli.device)?)
+    } else {
+        Box::new(UartTransport::open(&cli.device, cli.baud)?)
+    };
     let dispatcher = build_dispatcher(&cli.hwmon_path);
 
     info!(device = %cli.device, baud = cli.baud, "es-bmcd-ng started");

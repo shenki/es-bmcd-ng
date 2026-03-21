@@ -58,7 +58,7 @@ fn build_dispatcher(hwmon_path: &str) -> Dispatcher {
 
 async fn run(cli: Cli) -> Result<()> {
     let mut transport: Box<dyn Transport> = if cli.pty {
-        Box::new(PtyTransport::open(&cli.device)?)
+        Box::new(PtyTransport::open(&cli.device).await?)
     } else {
         Box::new(UartTransport::open(&cli.device, cli.baud)?)
     };

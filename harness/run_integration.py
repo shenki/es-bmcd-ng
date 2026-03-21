@@ -103,26 +103,30 @@ def find_project_root():
 
 
 def create_hwmon_tree(base_dir):
-    """Create a synthetic hwmon sysfs tree for es-bmcd-ng."""
+    """Create a synthetic hwmon sysfs tree with label files.
+
+    es-bmcd-ng (and the original es-bmcd) look up hwmon devices by their
+    ``label`` file content, not ``name``.
+    """
     sensors = [
         {
             "dir": "hwmon0",
-            "name": "coretemp",
+            "label": "CPU Core Temperature",
             "files": {"temp1_input": "45000\n"},
         },
         {
             "dir": "hwmon1",
-            "name": "npu_vdd",
+            "label": "npu_vdd",
             "files": {"temp1_input": "52000\n"},
         },
         {
             "dir": "hwmon2",
-            "name": "FAN",
+            "label": "FAN",
             "files": {"fan1_input": "3200\n"},
         },
         {
             "dir": "hwmon3",
-            "name": "sys_power",
+            "label": "sys_power",
             "files": {
                 "power1_input": "25000000\n",
                 "curr1_input": "2083333\n",
@@ -133,8 +137,8 @@ def create_hwmon_tree(base_dir):
     for sensor in sensors:
         d = os.path.join(base_dir, sensor["dir"])
         os.makedirs(d, exist_ok=True)
-        with open(os.path.join(d, "name"), "w") as f:
-            f.write(sensor["name"] + "\n")
+        with open(os.path.join(d, "label"), "w") as f:
+            f.write(sensor["label"] + "\n")
         for fname, content in sensor["files"].items():
             with open(os.path.join(d, fname), "w") as f:
                 f.write(content)
